@@ -1,8 +1,15 @@
+
+import re
+
 from app.rag.llm import llm
 from app.rag.document_classifier import (
     detect_document_type
 )
 
+
+# =====================================
+# CONVERSATION HISTORY
+# =====================================
 
 def format_history(chat_history):
 
@@ -20,6 +27,108 @@ def format_history(chat_history):
 
     return history_text
 
+
+# =====================================
+# BUILD CONTEXT WITH SOURCE IDs
+# =====================================
+
+def build_context_and_source_map(docs):
+
+    context = ""
+    source_map = {}
+
+    for index, doc in enumerate(docs, start=1):
+
+        source_id = f"S{index}"
+
+        page = doc.metadata.get(
+            "page",
+            "Unknown"
+        )
+
+        filename = doc.metadata.get(
+            "filename",
+            "Unknown"
+        )
+
+        display_page = (
+            page + 1
+            if isinstance(page, int)
+            else page
+        )
+
+        source_map[source_id] = {
+            "filename": filename,
+            "page": display_page
+        }
+
+        context += (
+            f"\n[Source ID: [{source_id}] | "
+            f"File: {filename} | "
+            f"Page: {display_page}]\n"
+        )
+
+        context += doc.page_content
+        context += "\n"
+
+    return context, source_map
+
+
+# =====================================
+# EXTRACT CITED SOURCES
+# =====================================
+
+def extract_cited_sources(answer, source_map):
+
+    cited_ids = re.findall(
+        r"\[(S\d+)\]",
+        answer
+    )
+
+    sources = []
+    seen = set()
+
+    for source_id in cited_ids:
+
+        source = source_map.get(
+            source_id
+        )
+
+        if not source:
+            continue
+
+        source_key = (
+            source["filename"],
+            source["page"]
+        )
+
+        if source_key not in seen:
+
+            sources.append(source)
+            seen.add(source_key)
+
+    return sources
+
+
+# =====================================
+# CITATION INSTRUCTIONS
+# =====================================
+
+CITATION_RULES = """
+Citation Rules:
+- Cite every important factual statement using the provided source IDs.
+- Use the exact citation format [S1], [S2], etc.
+- Only cite source IDs that appear in the context.
+- Never invent citation IDs.
+- Place citations immediately after the supported statement.
+- If multiple sources support a statement, cite all relevant source IDs.
+- Do not cite a source that does not support the statement.
+"""
+
+
+# =====================================
+# MAIN QUESTION ANSWERING FUNCTION
+# =====================================
 
 def ask_question(
     vectordb,
@@ -114,56 +223,30 @@ def ask_question(
         if not docs:
 
             return {
-                "answer": "The information is not available in the document.",
+                "answer": (
+                    "The information is not available "
+                    "in the document."
+                ),
                 "sources": []
             }
 
-        context = ""
-        sources = []
+        # BUILD CONTEXT AND SOURCE MAP
 
-        for doc in docs:
+        context, source_map = (
+            build_context_and_source_map(docs)
+        )
 
-            page = doc.metadata.get(
-                "page",
-                "Unknown"
-            )
-
-            file_name = doc.metadata.get(
-                "filename",
-                "Unknown"
-            )
-
-            sources.append({
-                "filename": file_name,
-                "page": page + 1
-                if isinstance(page, int)
-                else page
-            })
-
-            context += (
-                f"\n[Source: {file_name}, "
-                f"Page {page}]\n"
-            )
-
-            context += doc.page_content
-            context += "\n"
-
-        # =====================================
         # DOCUMENT TYPE DETECTION
-        # =====================================
 
         document_type = detect_document_type(
             context
         )
 
         print(
-            f"DOCUMENT TYPE: "
-            f"{document_type}"
+            f"DOCUMENT TYPE: {document_type}"
         )
 
-        # =====================================
         # RESEARCH PAPER
-        # =====================================
 
         if document_type == "research_paper":
 
@@ -184,15 +267,15 @@ Format:
 5. Results
 6. Conclusion
 
+{CITATION_RULES}
+
 Context:
 {context}
 
 Summary:
 """
 
-        # =====================================
         # NOTIFICATION
-        # =====================================
 
         elif document_type == "notification":
 
@@ -213,15 +296,15 @@ Format:
 5. Key Rules
 6. Conclusion
 
+{CITATION_RULES}
+
 Context:
 {context}
 
 Summary:
 """
 
-        # =====================================
         # RESUME
-        # =====================================
 
         elif document_type == "resume":
 
@@ -242,15 +325,15 @@ Format:
 5. Projects
 6. Certifications
 
+{CITATION_RULES}
+
 Context:
 {context}
 
 Summary:
 """
 
-        # =====================================
         # GENERAL DOCUMENT
-        # =====================================
 
         else:
 
@@ -262,6 +345,8 @@ Conversation History:
 
 Create a concise structured summary using ONLY the provided context.
 
+{CITATION_RULES}
+
 Context:
 {context}
 
@@ -272,8 +357,15 @@ Summary:
             prompt
         )
 
+        answer = response.content.strip()
+
+        sources = extract_cited_sources(
+            answer,
+            source_map
+        )
+
         return {
-            "answer": response.content.strip(),
+            "answer": answer,
             "sources": sources
         }
 
@@ -283,48 +375,62 @@ Summary:
 
     docs = vectordb.similarity_search(
         question,
-        k=5,
+        k=10,
         filter={"filename": filename}
         if filename else None
     )
 
+    # =====================================
+    # NORMAL RAG DEBUGGING
+    # =====================================
+
+    print(
+        "\n========== NORMAL RAG DEBUG =========="
+    )
+
+    print("QUESTION:", question)
+    print("SELECTED FILE:", filename)
+    print("RETRIEVED CHUNKS:", len(docs))
+
+    for i, doc in enumerate(docs, 1):
+
+        print(f"\n--- CHUNK {i} ---")
+
+        print("METADATA:", doc.metadata)
+
+        print("CONTENT:")
+
+        print(doc.page_content[:2000])
+
+    print(
+        "\n========== END NORMAL RAG DEBUG ==========\n"
+    )
+
+    # =====================================
+    # NO DOCUMENTS FOUND
+    # =====================================
+
     if not docs:
 
         return {
-            "answer":
-                "The information is not available in the document.",
+            "answer": (
+                "The information is not available "
+                "in the document."
+            ),
             "sources": []
         }
 
-    context = ""
-    sources = []
+    # =====================================
+    # BUILD CONTEXT AND SOURCE MAP
+    # =====================================
 
-    for doc in docs:
+    context, source_map = (
+        build_context_and_source_map(docs)
+    )
 
-        page = doc.metadata.get(
-            "page",
-            "Unknown"
-        )
-
-        file_name = doc.metadata.get(
-            "filename",
-            "Unknown"
-        )
-
-        sources.append({
-            "filename": file_name,
-            "page": page + 1
-            if isinstance(page, int)
-            else page
-        })
-
-        context += (
-            f"\n[Source: {file_name}, "
-            f"Page {page}]\n"
-        )
-
-        context += doc.page_content
-        context += "\n"
+    # =====================================
+    # LLM PROMPT
+    # =====================================
 
     prompt = f"""
 You are an expert research assistant.
@@ -343,6 +449,8 @@ Rules:
 
 The information is not available in the document.
 
+{CITATION_RULES}
+
 Context:
 {context}
 
@@ -356,7 +464,18 @@ Answer:
         prompt
     )
 
+    # =====================================
+    # EXTRACT ANSWER AND SOURCES
+    # =====================================
+
+    answer = response.content.strip()
+
+    sources = extract_cited_sources(
+        answer,
+        source_map
+    )
+
     return {
-        "answer": response.content.strip(),
+        "answer": answer,
         "sources": sources
     }

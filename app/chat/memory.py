@@ -1,7 +1,6 @@
 import sqlite3
 
-DB_PATH = "chat_memory.db"
-
+DB_PATH = "storage/chat_memory.db"
 
 def get_chat_history(session_id):
 

@@ -1,9 +1,16 @@
-import sqlite3
 
-DB_PATH = "chat_memory.db"
+import sqlite3
+from pathlib import Path
+
+DB_PATH = "storage/chat_memory.db"
 
 
 def initialize_database():
+
+    Path(DB_PATH).parent.mkdir(
+        parents=True,
+        exist_ok=True
+    )
 
     conn = sqlite3.connect(DB_PATH)
 

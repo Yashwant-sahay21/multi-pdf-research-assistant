@@ -1,7 +1,6 @@
+
 services:
-
   api:
-
     build:
       context: .
       dockerfile: Dockerfile.api
@@ -12,14 +11,30 @@ services:
       - "8000:8000"
 
     environment:
-      - OLLAMA_HOST=http://host.docker.internal:11434
+      OLLAMA_HOST: http://host.docker.internal:11434
 
     volumes:
-      - ./chroma_db:/app/chroma_db
-      - ./chat_memory.db:/app/chat_memory.db
+      - chroma_data:/app/chroma_db
+      - chat_data:/app/storage
+      - uploaded_data:/app/data
+
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    restart: unless-stopped
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: 180s
 
   streamlit:
-
     build:
       context: .
       dockerfile: Dockerfile.streamlit
@@ -30,7 +45,15 @@ services:
       - "8501:8501"
 
     environment:
-      - API_URL=http://api:8000
+      API_URL: http://api:8000
 
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+
+    restart: unless-stopped
+
+volumes:
+  chroma_data:
+  chat_data:
+  uploaded_data:

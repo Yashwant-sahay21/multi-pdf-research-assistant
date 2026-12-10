@@ -130,3 +130,12 @@ docker-compose.override.yml
 # ==========================================
 
 models/
+# Additional deployment safety
+.env.*
+!.env.example
+data/
+storage/
+*.pem
+*.key
+credentials*.json
+service-account*.json

@@ -1,3 +1,4 @@
+
 from pathlib import Path
 
 from langchain_community.vectorstores import Chroma
@@ -31,10 +32,10 @@ def create_vector_store(chunks):
 
 def load_vector_store():
 
-    if not Path(CHROMA_PATH).exists():
-        raise FileNotFoundError(
-            "Chroma database not found. Run ingest.py first."
-        )
+    Path(CHROMA_PATH).mkdir(
+        parents=True,
+        exist_ok=True
+    )
 
     vectordb = Chroma(
         persist_directory=CHROMA_PATH,
