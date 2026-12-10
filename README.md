@@ -258,15 +258,18 @@ Compare the results presented in the paper.
 
 ### Streamlit Interface
 
-_Add screenshot here_
+<img width="902" height="992" alt="image" src="https://github.com/user-attachments/assets/d2147c28-91b8-49dc-b98a-48868dacbe5b" />
+
 
 ### Chat Example
 
-_Add screenshot here_
+<img width="901" height="993" alt="image" src="https://github.com/user-attachments/assets/9ce944d7-8d67-4fdc-a001-53a652a29986" />
+
 
 ### FastAPI Swagger
 
-_Add screenshot here_
+<img width="902" height="977" alt="image" src="https://github.com/user-attachments/assets/2208c4bf-b65c-4892-ac46-63103c07332f" />
+
 
 ---
 
